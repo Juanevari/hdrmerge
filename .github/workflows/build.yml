@@ -1,0 +1,98 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # ALGLIB is compiled from source on Windows. Pinned to the Ubuntu archive
+  # copy of the upstream tarball because its URL and checksum are stable.
+  ALGLIB_URL: http://archive.ubuntu.com/ubuntu/pool/universe/a/alglib/alglib_4.0.0.orig.tar.gz
+  ALGLIB_SHA512: a17f5be32c219614e7914c7a8d5ab9c59382e5255c80050a0829c5f173097d47fd90380a1c2ce35d16984e87332a8353968c4acc608c6721378a44b116aa1c0e
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ qtbase5-dev qttools5-dev-tools \
+            libraw-dev libexiv2-dev libalglib-dev zlib1g-dev
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Merge the sample brackets
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/hdrmerge -o merged.dng test/sample1.dng test/sample2.dng test/sample3.dng
+          test -s merged.dng
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            curl
+            tar
+            zip
+          pacboy: >-
+            toolchain:p
+            cmake:p
+            ninja:p
+            qt5-base:p
+            qt5-tools:p
+            libraw:p
+            exiv2:p
+            zlib:p
+
+      - name: Fetch ALGLIB source
+        run: |
+          curl -fsSL -o alglib.tar.gz "$ALGLIB_URL"
+          echo "$ALGLIB_SHA512  alglib.tar.gz" | sha512sum -c -
+          mkdir -p alglib
+          tar xzf alglib.tar.gz -C alglib --strip-components=1
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DALGLIB_ROOT="$PWD/alglib"
+          cmake --build build
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp build/hdrmerge.exe dist/
+          # Console build for command-line and batch use, named as in earlier releases.
+          cp build/hdrmerge-nogui.exe dist/hdrmerge.com
+          WINDEPLOYQT=$(command -v windeployqt-qt5 || command -v windeployqt)
+          "$WINDEPLOYQT" --release --no-translations --no-opengl-sw --no-compiler-runtime dist/hdrmerge.exe
+          # Copy every remaining DLL the executables load from the MSYS2 prefix.
+          ldd dist/hdrmerge.exe dist/hdrmerge.com | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u \
+            | xargs -r -I{} cp -n {} dist/
+          cp LICENSE README.md dist/
+
+      - name: Merge the sample brackets
+        # PATH excludes /ucrt64/bin so a missing DLL in dist/ fails the build.
+        run: |
+          PATH=/usr/bin ./dist/hdrmerge.com -o merged.dng test/sample1.dng test/sample2.dng test/sample3.dng
+          test -s merged.dng
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hdrmerge-windows-x64
+          path: dist
