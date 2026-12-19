@@ -413,6 +413,17 @@ Array2D<float> ImageStack::compose(const RawParameters & params, int featherRadi
         #pragma omp for schedule(dynamic,16) nowait
         for (size_t y = 0; y < height; ++y) {
             for (size_t x = 0; x < width; ++x) {
+                // The mask assumes that a frame darker than the selected one is never
+                // saturated. Residual misalignment or subject motion breaks that near
+                // edges, and blending a saturated frame produces magenta fringes.
+                // Fall back to the first darker frame that is not saturated.
+                auto unsaturatedFrom = [&](int k) {
+                    while (k < imageMax && images[k].isSaturatedAround(x, y)
+                           && images[k + 1].contains(x, y)) {
+                        ++k;
+                    }
+                    return k;
+                };
                 double v, vv;
                 double p = map(x,y);
                 p = p < 0.0 ? 0.0 : p;
@@ -420,6 +431,9 @@ Array2D<float> ImageStack::compose(const RawParameters & params, int featherRadi
                 if (images[j].contains(x, y)) {
                     p = p - j;
                     v = images[j].exposureAt(x, y);
+                    if (j >= origMask(x,y) && images[j].isSaturatedAround(x, y)) {
+                        v = images[unsaturatedFrom(j)].exposureAt(x, y);
+                    }
                     // Adjust false highlights
                     if (j < origMask(x,y)) { // SaturatedAround
                         v /= params.whiteMultAt(x, y);
@@ -439,6 +453,8 @@ Array2D<float> ImageStack::compose(const RawParameters & params, int featherRadi
                     vv = images[j + 1].exposureAt(x, y);
                     if (j + 1 < origMask(x,y)) { // SaturatedAround
                         vv /= params.whiteMultAt(x, y);
+                    } else if (images[j + 1].isSaturatedAround(x, y)) {
+                        vv = images[unsaturatedFrom(j + 1)].exposureAt(x, y);
                     }
                 } else {
                     vv = 0.0;
