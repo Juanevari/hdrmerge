@@ -152,40 +152,13 @@ set(hdrmerge_translations
     data/hdrmerge_es.ts
 )
 
-if(WIN32)
-    set(alglib_sources
-        ${ALGLIB_ROOT}/src/alglibinternal.cpp
-        ${ALGLIB_ROOT}/src/alglibmisc.cpp
-        ${ALGLIB_ROOT}/src/ap.cpp
-        ${ALGLIB_ROOT}/src/dataanalysis.cpp
-        ${ALGLIB_ROOT}/src/diffequations.cpp
-        ${ALGLIB_ROOT}/src/fasttransforms.cpp
-        ${ALGLIB_ROOT}/src/integration.cpp
-        ${ALGLIB_ROOT}/src/interpolation.cpp
-        ${ALGLIB_ROOT}/src/linalg.cpp
-        ${ALGLIB_ROOT}/src/optimization.cpp
-        ${ALGLIB_ROOT}/src/solvers.cpp
-        ${ALGLIB_ROOT}/src/specialfunctions.cpp
-        ${ALGLIB_ROOT}/src/statistics.cpp
-    )
-endif()
-
-if(APPLE)
-    set(alglib_sources
-        ${ALGLIB_ROOT}/src/alglibinternal.cpp
-        ${ALGLIB_ROOT}/src/alglibmisc.cpp
-        ${ALGLIB_ROOT}/src/ap.cpp
-        ${ALGLIB_ROOT}/src/dataanalysis.cpp
-        ${ALGLIB_ROOT}/src/diffequations.cpp
-        ${ALGLIB_ROOT}/src/fasttransforms.cpp
-        ${ALGLIB_ROOT}/src/integration.cpp
-        ${ALGLIB_ROOT}/src/interpolation.cpp
-        ${ALGLIB_ROOT}/src/linalg.cpp
-        ${ALGLIB_ROOT}/src/optimization.cpp
-        ${ALGLIB_ROOT}/src/solvers.cpp
-        ${ALGLIB_ROOT}/src/specialfunctions.cpp
-        ${ALGLIB_ROOT}/src/statistics.cpp
-    )
+if(WIN32 OR APPLE)
+    # ALGLIB is compiled from source on these platforms. Globbing picks up
+    # every translation unit, including the kernels_*.cpp files added in ALGLIB 4.x.
+    file(GLOB alglib_sources "${ALGLIB_ROOT}/src/*.cpp")
+    if(NOT alglib_sources)
+        message(FATAL_ERROR "No ALGLIB sources found in ${ALGLIB_ROOT}/src")
+    endif()
 endif()
 
 # Libs
@@ -196,15 +169,22 @@ set(hdrmerge_libs
 )
 
 if(WIN32)
-    get_filename_component(LIB_PATH "${EXIV2_LIBRARY}" PATH)
-    find_library(EXPAT_LIBRARY libexpat.a "${LIB_PATH}")
-    find_library(ICONV_LIBRARY libiconv.a "${LIB_PATH}")
-    find_library(GETTEXT_LIBRARY libintl.a "${LIB_PATH}")
+    # A static Exiv2 (cross-compiled toolchains) needs its own dependencies
+    # linked explicitly; a shared one (e.g. MSYS2) already carries them.
+    if(EXIV2_LIBRARY MATCHES "\\.a$" AND NOT EXIV2_LIBRARY MATCHES "\\.dll\\.a$")
+        get_filename_component(LIB_PATH "${EXIV2_LIBRARY}" PATH)
+        find_library(EXPAT_LIBRARY libexpat.a "${LIB_PATH}")
+        find_library(ICONV_LIBRARY libiconv.a "${LIB_PATH}")
+        find_library(GETTEXT_LIBRARY libintl.a "${LIB_PATH}")
+        set(hdrmerge_libs
+            ${hdrmerge_libs}
+            "${EXPAT_LIBRARY}"
+            "${GETTEXT_LIBRARY}"
+            "${ICONV_LIBRARY}"
+        )
+    endif()
     set(hdrmerge_libs
         ${hdrmerge_libs}
-        "${EXPAT_LIBRARY}"
-        "${GETTEXT_LIBRARY}"
-        "${ICONV_LIBRARY}"
         psapi
         wsock32
         imm32
