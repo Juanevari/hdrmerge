@@ -525,8 +525,8 @@ static void compressFloats(Bytef * dst, int tileWidth, int bytesps) {
 
 
 size_t DngFloatWriter::rawSize() {
-    // Worst case size
-    return tilesAcross * tilesDown * tileWidth * tileLength * (bps >> 3);
+    // Worst case size: Deflate can expand incompressible data slightly
+    return tilesAcross * tilesDown * compressBound(tileWidth * tileLength * (bps >> 3));
 }
 
 
@@ -539,7 +539,8 @@ void DngFloatWriter::writeRawData() {
 
     #pragma omp parallel
     {
-        Bytef * cBuffer = new Bytef[dstLen];
+        const uLongf cBufferLen = compressBound(dstLen);
+        Bytef * cBuffer = new Bytef[cBufferLen];
         Bytef * uBuffer = new Bytef[dstLen];
 
         #pragma omp for collapse(2) schedule(dynamic)
@@ -557,7 +558,7 @@ void DngFloatWriter::writeRawData() {
                     compressFloats(src, thisTileWidth, bytesps);
                     encodeFPDeltaRow(src, dst, thisTileWidth, tileWidth, bytesps, 2);
                 }
-                uLongf conpressedLength = dstLen;
+                uLongf conpressedLength = cBufferLen;
                 int err = compress(cBuffer, &conpressedLength, uBuffer, dstLen);
                 tileBytes[t] = conpressedLength;
                 if (err != Z_OK) {
