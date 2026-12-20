@@ -63,6 +63,7 @@ private:
     uint32_t subIFDoffsets[2];
 
     void createMainIFD();
+    void cropToActiveArea();
     void createRawIFD();
     void calculateTiles();
     void writeRawData();

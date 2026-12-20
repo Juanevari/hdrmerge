@@ -126,6 +126,7 @@ void DngFloatWriter::write(Array2D<float> && rawPixels, const RawParameters & p,
     height = rawData.getHeight();
 
     renderPreviews();
+    cropToActiveArea();
 
     createMainIFD();
     subIFDoffsets[0] = 8 + mainIFD.length();
@@ -238,6 +239,28 @@ void DngFloatWriter::calculateTiles() {
 }
 
 
+// Removes the sensor margins, so the DNG holds only the active area. The margins
+// carry no image data after merging, and some readers mishandle DNG files with
+// a non-zero ActiveArea origin (RawTherapee 5.13 crashes when it builds the
+// auto-matched tone curve). The CFA pattern, black levels and default crop are
+// all defined relative to the active area, so they need no change.
+void DngFloatWriter::cropToActiveArea() {
+    if (params->leftMargin == 0 && params->topMargin == 0
+            && width == params->width && height == params->height) {
+        return;
+    }
+    Array2D<float> cropped(params->width, params->height);
+    for (size_t y = 0; y < params->height; ++y) {
+        for (size_t x = 0; x < params->width; ++x) {
+            cropped(x, y) = rawData(x + params->leftMargin, y + params->topMargin);
+        }
+    }
+    rawData = std::move(cropped);
+    width = params->width;
+    height = params->height;
+}
+
+
 void DngFloatWriter::createRawIFD() {
     uint16_t cfaRows = params->FC.getRows(), cfaCols = params->FC.getColumns();
     uint16_t cfaPatternDim[] = { cfaRows, cfaCols };
@@ -253,11 +276,12 @@ void DngFloatWriter::createRawIFD() {
     crop[0] = params->width;
     crop[1] = params->height;
     rawIFD.addEntry(CROPSIZE, IFD::LONG, 2, crop);
+    // The raw data has been cropped to the active area, so it starts at the origin.
     uint32_t aa[4];
-    aa[0] = params->topMargin;
-    aa[1] = params->leftMargin;
-    aa[2] = aa[0] + params->height;
-    aa[3] = aa[1] + params->width;
+    aa[0] = 0;
+    aa[1] = 0;
+    aa[2] = params->height;
+    aa[3] = params->width;
     rawIFD.addEntry(ACTIVEAREA, IFD::LONG, 4, aa);
     rawIFD.addEntry(BLACKLEVELREP, IFD::SHORT, 2, cfaPatternDim);
     uint16_t cblack[cfaRows * cfaCols];
