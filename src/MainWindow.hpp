@@ -59,6 +59,10 @@ public slots:
         statusBar->showMessage(status, 3000);
     }
     void setPixelStatus(int x, int y);
+    void zoomIn();
+    void zoomOut();
+    void zoomToFit();
+    void zoomToActualSize();
 
 protected:
     void keyPressEvent(QKeyEvent * event) { setToolFromKey(); }
@@ -72,6 +76,7 @@ private slots:
     void toolSelected(QAction * action) {
         lastTool = action;
     }
+    void zoomAtCursor(int steps, QPoint widgetPos);
 
 private:
     void createWidgets();
@@ -80,6 +85,9 @@ private:
     void createToolbars();
     void createLayerSelector();
     void setToolFromKey();
+    void setZoom(double zoom, QPoint viewportAnchor);
+    void setZoom(double zoom);
+    double fitZoom() const;
 
     Q_OBJECT
 
@@ -89,6 +97,10 @@ private:
     QAction * redoAction;
     QAction * aboutAction;
     QAction * mergeAction;
+    QAction * zoomInAction;
+    QAction * zoomOutAction;
+    QAction * zoomFitAction;
+    QAction * zoomActualAction;
 
     QAction * dragToolAction;
     QAction * addGhostAction;
@@ -97,6 +109,7 @@ private:
 
     QMenu * fileMenu;
     QMenu * editMenu;
+    QMenu * viewMenu;
     QMenu * helpMenu;
 
     DraggableScrollArea * previewArea;
@@ -108,6 +121,7 @@ private:
     QSlider * exposureSlider;
     QStatusBar * statusBar;
     QLabel * statusLabel;
+    QLabel * zoomLabel;
 
     ImageIO io;
     std::vector<QString> preloadFiles;

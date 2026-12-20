@@ -41,6 +41,10 @@ public:
 
     static QRgb getColor(int layer, int v);
 
+    double getZoom() const { return zoom; }
+    // Size of the full-resolution preview image, before zooming.
+    QSize imageSize() const { return QSize(width, height); }
+
 public slots:
     void reload();
     void toggleAddPixelsTool(bool toggled) {
@@ -66,10 +70,15 @@ public slots:
     }
     void undo();
     void redo();
+    void setZoom(double z);
 
 signals:
     void radiusChanged(int r);
     void pixelUnderMouse(int x, int y);
+    // Emitted once the first full render of a newly loaded stack is available.
+    void imageReady();
+    // Ctrl+wheel: number of zoom steps (positive zooms in) and cursor position in widget coordinates.
+    void zoomRequested(int steps, QPoint pos);
 
 protected:
     void paintEvent(QPaintEvent * event);
@@ -94,11 +103,16 @@ private:
     int layer;
     int radius;
     int mouseX, mouseY;
+    int lastPaintX, lastPaintY; // Last painted position, in preview image coordinates
     QPixmap brush;
     double expMult;
     QFuture<void> currentRender;
     bool cancelRender;
     uint8_t gamma[65536];
+    double zoom;
+    // Downscaled copy of pixmap for zoom < 1, rebuilt when the zoom changes.
+    QPixmap scaledPixmap;
+    double scaledPixmapZoom;
 
     void render(QRect zone);
     QRgb rgb(int col, int row) const;
@@ -108,6 +122,8 @@ private:
         rotate(x, y); rotate(x, y); rotate(x, y);
         return QPoint(x, y);
     }
+    QSize scaledSize() const;
+    QRect toWidget(QRect imageRect) const;
     void createBrush(bool plus);
     void setShowBrush();
     void repaintAsync();

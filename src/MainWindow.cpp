@@ -32,6 +32,7 @@
 #include <QFileInfo>
 #include <QMenuBar>
 #include <QProgressDialog>
+#include <QScrollBar>
 #include <QSettings>
 #include <QUrl>
 #include "config.h"
@@ -87,12 +88,17 @@ void MainWindow::createWidgets() {
     setStatusBar(statusBar);
     statusLabel = new QLabel(statusBar);
     statusBar->addWidget(statusLabel);
+    zoomLabel = new QLabel(statusBar);
+    statusBar->addPermanentWidget(zoomLabel);
 
     previewArea = new DraggableScrollArea(this);
     setCentralWidget(previewArea);
     preview = new PreviewWidget(io.getImageStack(), previewArea);
     previewArea->setWidget(preview);
+    previewArea->setAlignment(Qt::AlignCenter);
     connect(preview, SIGNAL(pixelUnderMouse(int, int)), this, SLOT(setPixelStatus(int, int)));
+    connect(preview, SIGNAL(imageReady()), this, SLOT(zoomToFit()));
+    connect(preview, SIGNAL(zoomRequested(int, QPoint)), this, SLOT(zoomAtCursor(int, QPoint)));
 
     radiusBox = new QSpinBox();
     radiusBox->setRange(0, 200);
@@ -142,6 +148,30 @@ void MainWindow::createActions() {
     mergeAction->setEnabled(false);
     connect(mergeAction, SIGNAL(triggered()), this, SLOT(saveResult()));
 
+    zoomInAction = new QAction(tr("Zoom &in"), this);
+    zoomInAction->setIconText("+");
+    zoomInAction->setShortcuts(QList<QKeySequence>{QKeySequence(QKeySequence::ZoomIn), QKeySequence(tr("Ctrl+="))});
+    zoomInAction->setToolTip(tr("Zoom in (Ctrl++ or Ctrl+mouse wheel)"));
+    connect(zoomInAction, SIGNAL(triggered()), this, SLOT(zoomIn()));
+
+    zoomOutAction = new QAction(tr("Zoom &out"), this);
+    zoomOutAction->setIconText(QString::fromUtf8("\u2212"));
+    zoomOutAction->setShortcut(QKeySequence::ZoomOut);
+    zoomOutAction->setToolTip(tr("Zoom out (Ctrl+- or Ctrl+mouse wheel)"));
+    connect(zoomOutAction, SIGNAL(triggered()), this, SLOT(zoomOut()));
+
+    zoomFitAction = new QAction(tr("&Fit to window"), this);
+    zoomFitAction->setIconText(tr("Fit"));
+    zoomFitAction->setShortcut(QKeySequence(tr("Ctrl+0")));
+    zoomFitAction->setToolTip(tr("Fit the image to the window (Ctrl+0)"));
+    connect(zoomFitAction, SIGNAL(triggered()), this, SLOT(zoomToFit()));
+
+    zoomActualAction = new QAction(tr("&Actual size (100%)"), this);
+    zoomActualAction->setIconText(tr("1:1"));
+    zoomActualAction->setShortcut(QKeySequence(tr("Ctrl+1")));
+    zoomActualAction->setToolTip(tr("Show the image at 100% (Ctrl+1)"));
+    connect(zoomActualAction, SIGNAL(triggered()), this, SLOT(zoomToActualSize()));
+
     dragToolAction = new QAction(QIcon(":/images/transform-move.png"), tr("Pan"), nullptr);
     dragToolAction->setCheckable(true);
     connect(dragToolAction, SIGNAL(toggled(bool)), previewArea, SLOT(toggleMoveViewport(bool)));
@@ -172,8 +202,16 @@ void MainWindow::createMenus() {
     helpMenu = new QMenu(tr("&Help"));
     helpMenu->addAction(aboutAction);
 
+    viewMenu = new QMenu(tr("&View"), this);
+    viewMenu->addAction(zoomInAction);
+    viewMenu->addAction(zoomOutAction);
+    viewMenu->addSeparator();
+    viewMenu->addAction(zoomFitAction);
+    viewMenu->addAction(zoomActualAction);
+
     menuBar()->addMenu(fileMenu);
     menuBar()->addMenu(editMenu);
+    menuBar()->addMenu(viewMenu);
     menuBar()->addMenu(helpMenu);
 }
 
@@ -199,6 +237,11 @@ void MainWindow::createToolbars() {
     toolBar->addSeparator();
     toolBar->addWidget(new QLabel(" " + tr("Brightness:"), toolBar));
     toolBar->addWidget(exposureSlider);
+    toolBar->addSeparator();
+    toolBar->addAction(zoomOutAction);
+    toolBar->addAction(zoomInAction);
+    toolBar->addAction(zoomFitAction);
+    toolBar->addAction(zoomActualAction);
     connect(toolActionGroup, SIGNAL(triggered(QAction *)), this, SLOT(toolSelected(QAction *)));
 
     layerSelector = addToolBar("Layers");
@@ -222,6 +265,63 @@ void MainWindow::setPixelStatus(int x, int y) {
         .arg(io.getImageStack().isCropped() ? "" : " not")
         .arg(io.getImageStack().getImage(l)(x, y))
         .arg(io.getImageStack().value(x, y)));
+}
+
+
+static const double minZoom = 0.02, maxZoom = 8.0, zoomStep = 1.25;
+
+
+// Changes the zoom keeping the image point under viewportAnchor (viewport coordinates) in place.
+void MainWindow::setZoom(double zoom, QPoint viewportAnchor) {
+    if (preview->imageSize().isEmpty()) return;
+    zoom = std::max(minZoom, std::min(maxZoom, zoom));
+    double oldZoom = preview->getZoom();
+    QPointF imagePoint = QPointF(viewportAnchor - preview->pos()) / oldZoom;
+    preview->setZoom(zoom);
+    previewArea->horizontalScrollBar()->setValue(std::lround(imagePoint.x() * zoom - viewportAnchor.x()));
+    previewArea->verticalScrollBar()->setValue(std::lround(imagePoint.y() * zoom - viewportAnchor.y()));
+    zoomLabel->setText(tr("Zoom: %1%").arg(zoom * 100.0, 0, 'f', zoom < 0.1 ? 1 : 0));
+}
+
+
+void MainWindow::setZoom(double zoom) {
+    QSize viewport = previewArea->viewport()->size();
+    setZoom(zoom, QPoint(viewport.width() / 2, viewport.height() / 2));
+}
+
+
+double MainWindow::fitZoom() const {
+    QSize image = preview->imageSize();
+    // Size available without scroll bars, which disappear once the image fits.
+    QSize viewport = previewArea->maximumViewportSize();
+    if (image.isEmpty() || viewport.isEmpty()) return 1.0;
+    return std::min((double)viewport.width() / image.width(), (double)viewport.height() / image.height());
+}
+
+
+void MainWindow::zoomIn() {
+    setZoom(preview->getZoom() * zoomStep);
+}
+
+
+void MainWindow::zoomOut() {
+    setZoom(preview->getZoom() / zoomStep);
+}
+
+
+void MainWindow::zoomToFit() {
+    setZoom(fitZoom());
+}
+
+
+void MainWindow::zoomToActualSize() {
+    setZoom(1.0);
+}
+
+
+void MainWindow::zoomAtCursor(int steps, QPoint widgetPos) {
+    double zoom = preview->getZoom() * std::pow(zoomStep, steps);
+    setZoom(zoom, preview->mapTo(previewArea->viewport(), widgetPos));
 }
 
 
