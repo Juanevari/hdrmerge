@@ -1,0 +1,19 @@
+{
+    "cmake.useCMakePresets": "always",
+    "cmake.cmakePath": "C:/msys64/ucrt64/bin/cmake.exe",
+    "cmake.debugConfig": {
+        "environment": [
+            { "name": "PATH", "value": "C:/msys64/ucrt64/bin;${env:PATH}" }
+        ]
+    },
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}/build/debug",
+        "--query-driver=C:/msys64/ucrt64/bin/*.exe",
+        "--header-insertion=never"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "files.associations": {
+        "*.qrc": "xml",
+        "*.ts": "xml"
+    }
+}
