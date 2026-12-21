@@ -24,7 +24,7 @@
 #include <algorithm>
 #include <QImage>
 #include <QString>
-#include <QRegExp>
+#include <QRegularExpression>
 #include <QFileInfo>
 #include <libraw.h>
 #include "ImageIO.hpp"
@@ -77,7 +77,7 @@ ImageIO::QDateInterval ImageIO::getImageCreationInterval(const QString & fileNam
     std::unique_ptr<LibRaw> rawProcessor(new LibRaw);
     QDateInterval result;
     if (rawProcessor->open_file(fileName.toLocal8Bit().constData()) == LIBRAW_SUCCESS) {
-        result.end = QDateTime::fromTime_t(rawProcessor->imgdata.other.timestamp);
+        result.end = QDateTime::fromSecsSinceEpoch(rawProcessor->imgdata.other.timestamp);
         result.start = result.end.addMSecs(-rawProcessor->imgdata.other.shutter * 1000.0);
     }
     return result;
@@ -370,17 +370,18 @@ QString ImageIO::getInputPath() const {
 
 QString ImageIO::replaceArguments(const QString & pattern, const QString & outFileName) const {
     QString result(pattern);
-    QRegExp re;
+    QRegularExpression re;
     if (outFileName == "") {
-        re = QRegExp("%(?:i[fFdn]\\[(-?[0-9]+)\\]|%)");
+        re.setPattern("%(?:i[fFdn]\\[(-?[0-9]+)\\]|%)");
     } else {
-        re = QRegExp("%(?:o[fd]|i[fFdn]\\[(-?[0-9]+)\\]|%)");
+        re.setPattern("%(?:o[fd]|i[fFdn]\\[(-?[0-9]+)\\]|%)");
     }
-    int index = 0;
+    qsizetype index = 0;
+    QRegularExpressionMatch match;
     FileNameManipulator fnm(rawParameters);
-    while ((index = result.indexOf(re, index)) != -1) {
+    while ((index = result.indexOf(re, index, &match)) != -1) {
         // What was matched?
-        QString token = re.cap();
+        QString token = match.captured();
         if (token[1] == '%') {
             result.replace(index, 2, '%');
         } else if (token[1] == 'o') {
@@ -390,8 +391,8 @@ QString ImageIO::replaceArguments(const QString & pattern, const QString & outFi
                 result.replace(index, 3, fnm.getDirName(outFileName));
             }
         } else { // 'i'
-            int imageIndex = re.cap(1).toInt();
-            int length = re.cap(1).length() + 5;
+            int imageIndex = match.captured(1).toInt();
+            qsizetype length = match.captured(1).length() + 5;
             if (token[2] == 'f') {
                 result.replace(index, length, fnm.getInputBaseName(imageIndex));
             } else if (token[2] == 'F') {

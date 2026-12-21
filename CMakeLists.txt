@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.16)
 
 # Generate compile_commands.json for IDEs, linters and language servers
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -23,7 +23,12 @@ if(APPLE)
     endif()
 endif()
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -Wall -Wno-unknown-pragmas")
+# Qt 6 requires C++17
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wno-unknown-pragmas")
 set(PLATFORM "")
 
 # Required and optional packages
@@ -38,10 +43,7 @@ set(CMAKE_AUTOMOC ON)
 # Generate resources automatically
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt5 5.6 REQUIRED Core Widgets)
-
-#include(${QT_USE_FILE})
-add_definitions(${QT_DEFINITIONS})
+find_package(Qt6 6.2 REQUIRED COMPONENTS Core Widgets Concurrent)
 
 find_package(LibRaw REQUIRED)
 find_package(Exiv2 REQUIRED)
@@ -257,7 +259,7 @@ else()
     )
 endif()
 
-target_link_libraries(hdrmerge ${STRIP} ${hdrmerge_libs} Qt5::Widgets)
+target_link_libraries(hdrmerge ${STRIP} ${hdrmerge_libs} Qt6::Widgets Qt6::Concurrent)
 
 if(WIN32)
     # Compile a target without GUI, for the .com executable
@@ -272,9 +274,9 @@ if(WIN32)
         "${PLATFORM_SOURCES}"
     )
     
-    # WARNING: ImageIO class need QImage which need Qt5::Widgets
-    #          Launcher.cpp need QApplication which need Qt5::Widgets
-    target_link_libraries(hdrmerge-nogui ${STRIP} ${hdrmerge_libs} Qt5::Widgets Qt5::Core)
+    # ImageIO uses QImage (Qt6::Gui, pulled in by Qt6::Widgets) and
+    # Launcher.cpp includes QApplication even when NO_GUI is defined.
+    target_link_libraries(hdrmerge-nogui ${STRIP} ${hdrmerge_libs} Qt6::Widgets Qt6::Core)
     set_target_properties(hdrmerge-nogui PROPERTIES COMPILE_DEFINITIONS "NO_GUI")
     # Create the installer with makensis
     find_program(MAKENSIS_EXECUTABLE makensis.exe PATH_SUFFIXES "NSIS/Bin")
@@ -291,8 +293,8 @@ if(WIN32)
             string(REPLACE "/" "\\" MINGW_LIB_DIR "${MINGW_LIB_DIR}")
             message(STATUS "MINGW_LIB_DIR      = ${MINGW_LIB_DIR}")
 
-            set(QT5_PLUGINS_DIR "${MINGW_LIB_DIR}\\..\\share\\qt5\\plugins")
-            message(STATUS "QT5_PLUGINS_DIR    = ${QT5_PLUGINS_DIR}")
+            set(QT_PLUGINS_DIR "${MINGW_LIB_DIR}\\..\\share\\qt6\\plugins")
+            message(STATUS "QT_PLUGINS_DIR     = ${QT_PLUGINS_DIR}")
 
             configure_file(
                 "${PROJECT_SOURCE_DIR}/data/setup.nsi"

@@ -91,15 +91,15 @@ Section "HDRMerge (required)"
         "@MINGW_LIB_DIR@\libraw_r-16.dll"\
         "@MINGW_LIB_DIR@\libstdc++-6.dll"\
         "@MINGW_LIB_DIR@\libwinpthread-1.dll"\
-        "@MINGW_LIB_DIR@\Qt5Core.dll"\
-        "@MINGW_LIB_DIR@\Qt5Gui.dll"\
-        "@MINGW_LIB_DIR@\Qt5Widgets.dll"\
+        "@MINGW_LIB_DIR@\Qt6Core.dll"\
+        "@MINGW_LIB_DIR@\Qt6Gui.dll"\
+        "@MINGW_LIB_DIR@\Qt6Widgets.dll"\
         "@MINGW_LIB_DIR@\zlib1.dll"
     File /oname=hdrmerge.com "hdrmerge-nogui.exe"
     
     SetOutPath $INSTDIR\platforms
 
-    File "@QT5_PLUGINS_DIR@\platforms\qwindows.dll"
+    File "@QT_PLUGINS_DIR@\platforms\qwindows.dll"
 
     ; Write the installation path into the registry
     WriteRegStr HKLM SOFTWARE\${APPNAME} "Install_Dir" "$INSTDIR"
@@ -177,9 +177,9 @@ Section "Uninstall"
     Delete "$INSTDIR\libraw_r-16.dll"
     Delete "$INSTDIR\libstdc++-6.dll"
     Delete "$INSTDIR\libwinpthread-1.dll"
-    Delete "$INSTDIR\Qt5Core.dll"
-    Delete "$INSTDIR\Qt5Gui.dll"
-    Delete "$INSTDIR\Qt5Widgets.dll"
+    Delete "$INSTDIR\Qt6Core.dll"
+    Delete "$INSTDIR\Qt6Gui.dll"
+    Delete "$INSTDIR\Qt6Widgets.dll"
     Delete "$INSTDIR\zlib1.dll"
     RMDir /REBOOTOK $INSTDIR
 

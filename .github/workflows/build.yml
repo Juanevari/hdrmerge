@@ -20,7 +20,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ qtbase5-dev qttools5-dev-tools \
+          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev libgl-dev \
             libraw-dev libexiv2-dev libalglib-dev zlib1g-dev
 
       - name: Build
@@ -55,8 +55,7 @@ jobs:
             toolchain:p
             cmake:p
             ninja:p
-            qt5-base:p
-            qt5-tools:p
+            qt6-base:p
             libraw:p
             exiv2:p
             zlib:p
@@ -79,9 +78,10 @@ jobs:
           cp build/hdrmerge.exe dist/
           # Console build for command-line and batch use, named as in earlier releases.
           cp build/hdrmerge-nogui.exe dist/hdrmerge.com
-          WINDEPLOYQT=$(command -v windeployqt-qt5 || command -v windeployqt)
-          # MSYS2 Qt 5 uses desktop OpenGL, so ANGLE and the D3D compiler are not shipped.
-          "$WINDEPLOYQT" --release --no-translations --no-opengl-sw --no-angle \
+          WINDEPLOYQT=$(command -v windeployqt6 || command -v windeployqt)
+          # The app draws with the raster engine, so the software OpenGL
+          # renderer and the D3D compiler are not shipped.
+          "$WINDEPLOYQT" --release --no-translations --no-opengl-sw \
             --no-system-d3d-compiler --no-compiler-runtime dist/hdrmerge.exe
           # Copy every remaining DLL the executables load from the MSYS2 prefix.
           ldd dist/hdrmerge.exe dist/hdrmerge.com | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u \

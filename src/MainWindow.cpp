@@ -31,6 +31,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMenuBar>
+#include <QActionGroup>
 #include <QProgressDialog>
 #include <QSettings>
 #include <QUrl>

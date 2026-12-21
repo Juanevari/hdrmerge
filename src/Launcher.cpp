@@ -22,6 +22,7 @@
 
 #include <iostream>
 #include <iomanip>
+#include <memory>
 #include <string>
 #include <QApplication>
 #include <QTranslator>
@@ -307,7 +308,14 @@ int Launcher::run() {
     bool useGUI = false;
     help = checkGUI();
 #endif
-    QApplication app(argc, argv, useGUI);
+    // Qt 6 removed the QApplication constructor that disabled the GUI, so
+    // headless runs use a QCoreApplication, which needs no display.
+    std::unique_ptr<QCoreApplication> app;
+    if (useGUI) {
+        app.reset(new QApplication(argc, argv));
+    } else {
+        app.reset(new QCoreApplication(argc, argv));
+    }
 
     // Settings
     QCoreApplication::setOrganizationName("J.Celaya");
@@ -315,13 +323,15 @@ int Launcher::run() {
 
     // Translation
     QTranslator qtTranslator;
-    qtTranslator.load("qt_" + QLocale::system().name(),
-                      QLibraryInfo::location(QLibraryInfo::TranslationsPath));
-    app.installTranslator(&qtTranslator);
+    if (qtTranslator.load("qt_" + QLocale::system().name(),
+                          QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QCoreApplication::installTranslator(&qtTranslator);
+    }
 
     QTranslator appTranslator;
-    appTranslator.load("hdrmerge_" + QLocale::system().name(), ":/translators");
-    app.installTranslator(&appTranslator);
+    if (appTranslator.load("hdrmerge_" + QLocale::system().name(), ":/translators")) {
+        QCoreApplication::installTranslator(&appTranslator);
+    }
 
     parseCommandLine();
     Log::debug("Using LibRaw ", libraw_version());

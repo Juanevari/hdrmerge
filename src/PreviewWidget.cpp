@@ -64,7 +64,7 @@ void PreviewWidget::reload() {
 void PreviewWidget::repaintAsync() {
     cancelRender = true;
     currentRender.waitForFinished();
-    currentRender = QtConcurrent::run(this, &PreviewWidget::render, QRect(0, 0, width, height));
+    currentRender = QtConcurrent::run(&PreviewWidget::render, this, QRect(0, 0, width, height));
 }
 
 
@@ -197,7 +197,8 @@ void PreviewWidget::setShowBrush() {
 
 
 void PreviewWidget::mouseEvent(QMouseEvent * event, bool pressed) {
-    int rx = mouseX = event->x(), ry = mouseY = event->y();
+    QPoint pos = event->position().toPoint();
+    int rx = mouseX = pos.x(), ry = mouseY = pos.y();
     rotate(rx, ry);
     if (rx >= 0 && rx < (int)stack.getWidth() && ry >= 0 && ry < (int)stack.getHeight())
         emit pixelUnderMouse(rx, ry);
